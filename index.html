@@ -150,7 +150,7 @@ A 级 + MACD 全同向 <span>547 次 · 平均 +0.09R · 累计 +47.2R</span><br
 const SYMBOLS=["BTCUSDT","ETHUSDT","SOLUSDT","XAUTUSDT","XNVDAUSDT","ANTUSDT","XTSLAUSDT","XSPCXUSDT","HYPEUSDT"];
 const NAMES={BTCUSDT:"BTC",ETHUSDT:"ETH",SOLUSDT:"SOL",XAUTUSDT:"Gold",XNVDAUSDT:"NVDA",ANTUSDT:"ANT",XTSLAUSDT:"TSLA",XSPCXUSDT:"SpaceX",HYPEUSDT:"HYPE"};
 const INTERVALS=["5m","15m","1h","4h","1d"];
-let symbol="BTCUSDT",interval="15m",sigFilter="all",prices={},sigData=null,lastData=null,viewCount=160,viewEnd=null,hoverIdx=null;
+let symbol="BTCUSDT",interval="15m",sigFilter="all",prices={},sigData=null,lastData=null,lastKey=null,viewCount=160,viewEnd=null,hoverIdx=null;
 function tabs(el,items,cur,cb,label){el.innerHTML="";items.forEach(it=>{const b=document.createElement("button");b.innerHTML=label?label(it):it;if(it===cur)b.className="on";b.onclick=()=>cb(it);el.appendChild(b);});}
 function renderTabs(){
   tabs(document.getElementById("symTabs"),SYMBOLS,symbol,v=>{symbol=v;viewEnd=null;renderTabs();load();},
@@ -167,17 +167,19 @@ async function loadBundle(){
   bundle=await r.json();
 }
 async function load(){
+  const reqKey=symbol+"_"+interval;
   try{
     if(!bundle)await loadBundle();
     const d=JSON.parse(JSON.stringify(bundle.data[symbol+"_"+interval]));
     if(!d)throw new Error("no data");
     if(Date.now()-d.serverTime>900000)d.stale=true;
+    if(reqKey!==symbol+"_"+interval)return; // switched while loading: discard stale response
     prices[symbol]=d;
-    if(lastData&&lastData.candles&&d.candles&&lastData.candles.length>d.candles.length){
+    if(lastKey===reqKey&&lastData&&lastData.candles&&d.candles&&lastData.candles.length>d.candles.length){
       const firstT=d.candles[0].t,old=lastData.candles.filter(c=>c.t<firstT);
       if(old.length)d.candles=old.concat(d.candles);
     }
-    lastData=d;renderTabs();draw(d);
+    lastData=d;lastKey=reqKey;renderTabs();draw(d);
   }catch(e){
     document.getElementById("stats").innerHTML='<span class="err">行情加载失败：'+e.message+'，30 秒后自动重试。</span>';
   }
@@ -359,6 +361,7 @@ async function loadOlder(){
   if(histLoading||!lastData||!lastData.candles.length)return;
   const oldest=lastData.candles[0].t;
   if(Date.now()-oldest>3.2*365*86400000)return; // up to ~3 years back
+  const reqKey=symbol+"_"+interval;
   histLoading=true;
   try{
     let rows=[];
@@ -376,6 +379,7 @@ async function loadOlder(){
         rows=batch.concat(rows);
       }
     }
+    if(reqKey!==symbol+"_"+interval||lastKey!==reqKey){histLoading=false;return;} // switched while loading older history
     rows=rows.filter(c=>c.t<oldest);
     if(rows.length){
       lastData.candles=rows.concat(lastData.candles);
