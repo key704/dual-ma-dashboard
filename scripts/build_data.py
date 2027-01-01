@@ -5,7 +5,7 @@ import json, time, urllib.request
 WORKER = "https://dual-ma-dashboard.ting520.workers.dev"
 SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XAUTUSDT", "XNVDAUSDT",
            "ANTUSDT", "XTSLAUSDT", "XSPCXUSDT", "HYPEUSDT"]
-INTERVALS = ["5m", "15m", "1h", "4h"]
+INTERVALS = ["5m", "15m", "1h", "4h", "1d"]
 
 def get(url):
     import subprocess
