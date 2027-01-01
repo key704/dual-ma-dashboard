@@ -16,7 +16,7 @@ h1{font-size:20px}.sub{color:#8b949e;font-size:13px;margin:4px 0 14px}
 .badge{border:1px solid #6e5a00;color:#ffd33d;border-radius:999px;padding:2px 10px;font-size:12px}
 .badge.ok{border-color:#0f5132;color:#3fb950}.badge.warn{border-color:#8b2c2c;color:#f85149}
 .badge.plain{border-color:#30363d;color:#c9d1d9}
-#chart{width:100%;height:640px;touch-action:none;cursor:crosshair;background:#12161d;border:1px solid #232a35;border-radius:12px}
+#chart{width:100%;height:640px;touch-action:none;cursor:grab;background:#12161d;border:1px solid #232a35;border-radius:12px}
 @media(max-width:640px){#chart{height:480px}.stats .price{font-size:24px}.tabs button{flex:1;padding:10px 4px}}
 .ohlc{font-size:12px;color:#8b949e;margin:10px 2px 4px;font-variant-numeric:tabular-nums}
 .legend{font-size:12px;color:#8b949e;margin:6px 2px 18px;font-variant-numeric:tabular-nums}
@@ -149,14 +149,14 @@ A 级 + MACD 全同向 <span>547 次 · 平均 +0.09R · 累计 +47.2R</span><br
 <script>
 const SYMBOLS=["BTCUSDT","ETHUSDT","SOLUSDT","XAUTUSDT","XNVDAUSDT","ANTUSDT","XTSLAUSDT","XSPCXUSDT","HYPEUSDT"];
 const NAMES={BTCUSDT:"BTC",ETHUSDT:"ETH",SOLUSDT:"SOL",XAUTUSDT:"Gold",XNVDAUSDT:"NVDA",ANTUSDT:"ANT",XTSLAUSDT:"TSLA",XSPCXUSDT:"SpaceX",HYPEUSDT:"HYPE"};
-const INTERVALS=["5m","15m","1h","4h"];
+const INTERVALS=["5m","15m","1h","4h","1d"];
 let symbol="BTCUSDT",interval="15m",sigFilter="all",prices={},sigData=null,lastData=null,viewCount=160,viewEnd=null,hoverIdx=null;
 function tabs(el,items,cur,cb,label){el.innerHTML="";items.forEach(it=>{const b=document.createElement("button");b.innerHTML=label?label(it):it;if(it===cur)b.className="on";b.onclick=()=>cb(it);el.appendChild(b);});}
 function renderTabs(){
   tabs(document.getElementById("symTabs"),SYMBOLS,symbol,v=>{symbol=v;viewEnd=null;renderTabs();load();},
     s=>(NAMES[s]||s.replace("USDT",""))+(prices[s]?'<span class="symprice">'+fmt(prices[s].last)+' <span class="'+(prices[s].change24h>=0?"up":"down")+'">'+(prices[s].change24h>=0?"+":"")+prices[s].change24h.toFixed(2)+'%</span></span>':""));
   tabs(document.getElementById("intTabs"),INTERVALS,interval,v=>{interval=v;viewEnd=null;renderTabs();load();},
-    s=>({"5m":"5m","15m":"15m","1h":"1H","4h":"4H"}[s]));
+    s=>({"5m":"5m","15m":"15m","1h":"1H","4h":"4H","1d":"1D"}[s]));
 }
 function maArr(c,n){const o=Array(c.length).fill(null);let s=0;for(let i=0;i<c.length;i++){s+=c[i];if(i>=n)s-=c[i-n];if(i>=n-1)o[i]=s/n;}return o;}
 function emaArr(c,n,ma){const o=Array(c.length).fill(null);const k=2/(n+1);let p=null;for(let i=0;i<c.length;i++){if(i===n-1){p=ma[i];o[i]=p;}else if(i>=n){p=c[i]*k+p*(1-k);o[i]=p;}}return o;}
@@ -169,10 +169,15 @@ async function loadBundle(){
 async function load(){
   try{
     if(!bundle)await loadBundle();
-    const d=bundle.data[symbol+"_"+interval];
+    const d=JSON.parse(JSON.stringify(bundle.data[symbol+"_"+interval]));
     if(!d)throw new Error("no data");
     if(Date.now()-d.serverTime>900000)d.stale=true;
-    prices[symbol]=d;lastData=d;renderTabs();draw(d);
+    prices[symbol]=d;
+    if(lastData&&lastData.candles&&d.candles&&lastData.candles.length>d.candles.length){
+      const firstT=d.candles[0].t,old=lastData.candles.filter(c=>c.t<firstT);
+      if(old.length)d.candles=old.concat(d.candles);
+    }
+    lastData=d;renderTabs();draw(d);
   }catch(e){
     document.getElementById("stats").innerHTML='<span class="err">行情加载失败：'+e.message+'，30 秒后自动重试。</span>';
   }
@@ -279,9 +284,9 @@ function draw(d){
   }).join("");
   const cv=document.getElementById("chart"),dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
   cv.width=W*dpr;cv.height=H*dpr;const ctx=cv.getContext("2d");ctx.scale(dpr,dpr);
-  viewCount=Math.max(20,Math.min(300,viewCount));
+  viewCount=Math.max(20,Math.min(2200,viewCount));
   const endIdx=viewEnd==null?d.candles.length:Math.max(viewCount,Math.min(d.candles.length,viewEnd));
-  const off=endIdx-viewCount,view=d.candles.slice(off,endIdx);
+  const off=endIdx-viewCount,view=d.candles.slice(off,endIdx);if(off<60)loadOlder();
   const volH=56,macdH=92,chartH=H-volH-macdH-34;
   let hi=-Infinity,lo=Infinity,vmax=0;
   view.forEach((c,j)=>{hi=Math.max(hi,c.h);lo=Math.min(lo,c.l);vmax=Math.max(vmax,c.v);
@@ -346,7 +351,41 @@ function draw(d){
   }else{document.getElementById("tip").style.display="none";}
 }
 function redraw(){if(lastData)draw(lastData);}
-function zoom(f){viewCount=Math.max(20,Math.min(300,Math.round(viewCount*f)));redraw();}
+
+let histLoading=false;
+const OKX_INST={XAUTUSDT:"XAUT-USDT",XNVDAUSDT:"XNVDA-USDT",XTSLAUSDT:"XTSLA-USDT",XSPCXUSDT:"XSPCX-USDT",HYPEUSDT:"HYPE-USDT",BTCUSDT:"BTC-USDT",ETHUSDT:"ETH-USDT",SOLUSDT:"SOL-USDT"};
+const OKX_BAR={"5m":"5m","15m":"15m","1h":"1H","4h":"4H","1d":"1Dutc"};
+async function loadOlder(){
+  if(histLoading||!lastData||!lastData.candles.length)return;
+  const oldest=lastData.candles[0].t;
+  if(Date.now()-oldest>3.2*365*86400000)return; // up to ~3 years back
+  histLoading=true;
+  try{
+    let rows=[];
+    if(symbol==="ANTUSDT"){
+      const r=await fetch("https://data-api.binance.vision/api/v3/klines?symbol=ANTUSDT&interval="+interval+"&limit=1000&endTime="+(oldest-1));
+      const k=await r.json();
+      rows=k.map(c=>({t:c[0],o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5]}));
+    }else{
+      for(let n=0;n<3;n++){
+        const after=n===0?oldest:rows[0].t;
+        const r=await fetch("https://www.okx.com/api/v5/market/history-candles?instId="+OKX_INST[symbol]+"&bar="+OKX_BAR[interval]+"&limit=300&after="+after);
+        const d=await r.json();
+        const batch=(d.data||[]).map(c=>({t:+c[0],o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5]})).reverse();
+        if(!batch.length)break;
+        rows=batch.concat(rows);
+      }
+    }
+    rows=rows.filter(c=>c.t<oldest);
+    if(rows.length){
+      lastData.candles=rows.concat(lastData.candles);
+      if(viewEnd!=null)viewEnd+=rows.length;
+      redraw();
+    }
+  }catch(e){}
+  histLoading=false;
+}
+function zoom(f){viewCount=Math.max(20,Math.min(2200,Math.round(viewCount*f)));redraw();}
 document.getElementById("zin").onclick=()=>zoom(0.7);
 document.getElementById("zout").onclick=()=>zoom(1.4);
 document.getElementById("zreset").onclick=()=>{viewCount=160;viewEnd=null;hoverIdx=null;redraw();};
@@ -362,7 +401,7 @@ document.getElementById("zreset").onclick=()=>{viewCount=160;viewEnd=null;hoverI
   cv.addEventListener("pointerdown",e=>{drag={x:e.clientX,end:viewEnd==null?(lastData?lastData.candles.length:0):viewEnd};cv.setPointerCapture(e.pointerId);});
   cv.addEventListener("pointermove",e=>{
     if(pinch)return;
-    if(drag&&Math.abs(e.clientX-drag.x)>4){
+    if(drag&&Math.abs(e.clientX-drag.x)>2){
       const r=cv.getBoundingClientRect();
       const shift=Math.round((drag.x-e.clientX)/(r.width-76)*viewCount);
       viewEnd=drag.end+shift;hoverIdx=null;redraw();
@@ -379,5 +418,5 @@ document.getElementById("zreset").onclick=()=>{viewCount=160;viewEnd=null;hoverI
   },{passive:false});
   cv.addEventListener("touchend",()=>{pinch=null;});
 })();
-renderTabs();load();setInterval(async()=>{bundle=null;load();},300000);window.addEventListener("resize",redraw);
+renderTabs();load();setInterval(load,30000);window.addEventListener("resize",redraw);
 </script></body></html>
