@@ -186,17 +186,20 @@ function rsiLast(closes){const n=14;let g=0,l=0,out=null;
     if(j<=n){g+=up/n;l+=dn/n;if(j===n)out=l===0?100:100-100/(1+g/l);}
     else{g=(g*(n-1)+up)/n;l=(l*(n-1)+dn)/n;out=l===0?100:100-100/(1+g/l);}}
   return out;}
+let bullCache=null,bullCacheT=0;
 async function loadMA60(){
   const box=document.getElementById("ma60board");
-  box.innerHTML='<div class="card muted">数据加载中…</div>';
+  if(!bullCache||Date.now()-bullCacheT>60000)box.innerHTML='<div class="card muted">数据加载中…</div>';
   let fng=null,fngTxt="—";
-  try{const r=await fetch("https://api.alternative.me/fng/?limit=1");const j=await r.json();
-    fng=+j.data[0].value;fngTxt=j.data[0].value_classification;}catch(e){}
+  if(bullCache&&Date.now()-bullCacheT<=60000){fng=bullCache.fng;fngTxt=bullCache.fngTxt;}
+  else{try{const r=await fetch("https://api.alternative.me/fng/?limit=1");const j=await r.json();
+    fng=+j.data[0].value;fngTxt=j.data[0].value_classification;}catch(e){}}
   const fngCn={"Extreme Fear":"极度恐慌","Fear":"恐慌","Neutral":"中性","Greed":"贪婪","Extreme Greed":"极度贪婪"}[fngTxt]||fngTxt;
   const syms=["BTCUSDT","ETHUSDT","SOLUSDT"],ints=["15m","1h","4h","1d"];
-  const data={};
-  for(const sym of syms){data[sym]={};
-    for(const intv of ints){try{data[sym][intv]=await fetchData(sym,intv);}catch(e){data[sym][intv]=null;}}}
+  let data;
+  if(bullCache&&Date.now()-bullCacheT<=60000){data=bullCache.data;}
+  else{data={};await Promise.all(syms.flatMap(sym=>ints.map(async intv=>{data[sym]=data[sym]||{};try{data[sym][intv]=await fetchData(sym,intv);}catch(e){data[sym][intv]=null;}})));
+    bullCache={data,fng,fngTxt};bullCacheT=Date.now();}
   function calc(sym,intv){const d=data[sym][intv];if(!d)return null;
     const closes=d.candles.map(c=>c.c),ma=maArr(closes,maPeriod);
     const m=ma[ma.length-1],p=closes[closes.length-1];
