@@ -322,7 +322,7 @@ const EXIT={hard_stop:"硬止损",breakeven_after_tp1:"第一止盈后保本",tp
 function renderSignals(){
   const box=document.getElementById("signals"),st=document.getElementById("sigStats");
   if(!sigData||!sigData.signals){box.innerHTML='<div class="card muted">信号记录加载中…</div>';return;}
-  const sigs=sigData.signals.slice().reverse();
+  const sigs=sigData.signals.filter(s=>["BTCUSDT","ETHUSDT","SOLUSDT"].includes(s.symbol)).slice().reverse();
   const open=sigs.filter(s=>!s.resolved),done=sigs.filter(s=>s.resolved);
   const wins=done.filter(s=>s.resolved.result_r_net>0).length;
   const avg=done.length?done.reduce((a,s)=>a+s.resolved.result_r_net,0)/done.length:null;
