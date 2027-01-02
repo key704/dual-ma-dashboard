@@ -251,7 +251,19 @@ async function loadMA60(){
       html+=c?'<td class="'+(c.dev>=0?"up":"down")+'">'+(c.dev>=0?"+":"")+c.dev.toFixed(2)+'%</td><td>'+(c.rsi==null?"—":c.rsi.toFixed(0))+'</td>':'<td>—</td><td>—</td>';}
     html+='</tr>';}
   html+='</table><div class="muted" style="font-size:12px;margin-top:6px">判定参考：日线距MA线 + 1H RSI + 恐慌贪婪，仅供参考不构成投资建议。</div></div>';
+  html+='<div class="card" style="margin-top:12px"><b>多空结构（OKX永续）</b><div id="lsBox" class="muted">加载中…</div></div>';
   box.innerHTML=html;
+  (async()=>{const el=document.getElementById("lsBox");if(!el)return;
+    try{let rows='<table style="width:100%;border-collapse:collapse;margin-top:8px;font-size:13px;text-align:right"><tr class="muted"><td style="text-align:left">币种</td><td>资金费率(8h)</td><td>多空账户比</td><td>多头占比</td><td>持仓量OI</td></tr>';
+    for(const sym of syms){const base=sym.replace("USDT","");
+      const [fr,oi,ls]=await Promise.all([
+        fetch("https://www.okx.com/api/v5/public/funding-rate?instId="+base+"-USDT-SWAP").then(r=>r.json()),
+        fetch("https://www.okx.com/api/v5/public/open-interest?instId="+base+"-USDT-SWAP").then(r=>r.json()),
+        fetch("https://www.okx.com/api/v5/rubik/stat/contracts/long-short-account-ratio?ccy="+base+"&period=1H").then(r=>r.json())]);
+      const f=+fr.data[0].fundingRate*100,ratio=+ls.data[0][1],oiUsd=+oi.data[0].oiUsd;
+      rows+='<tr><td style="text-align:left"><b>'+NAMES[sym]+'</b></td><td class="'+(f>=0?"up":"down")+'">'+(f>=0?"+":"")+f.toFixed(4)+'%</td><td>'+ratio.toFixed(2)+'</td><td>'+(ratio/(1+ratio)*100).toFixed(0)+'%</td><td>$'+(oiUsd/1e9).toFixed(2)+'B</td></tr>';}
+    el.innerHTML=rows+'</table><div style="font-size:12px;margin-top:6px">费率为正=多头付空头；多空比&gt;2 散户偏多拥挤，反向风险大。</div>';
+    }catch(e){el.textContent="获取失败（网络受限）";}})();
   // 画图
   const d=data[bullSym]["1d"],cv=document.getElementById("bullChart");
   if(d&&cv){const closes=d.candles.map(c=>c.c),ma=maArr(closes,maPeriod);
