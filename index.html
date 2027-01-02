@@ -204,6 +204,14 @@ async function loadMA60(){
     const closes=d.candles.map(c=>c.c),ma=maArr(closes,maPeriod);
     const m=ma[ma.length-1],p=closes[closes.length-1];
     return {d,p,m,dev:(p/m-1)*100,rsi:rsiLast(closes),chg:d.change24h};}
+  function calc12(sym){const d=data[sym]["1h"];if(!d)return null;
+    const cs=d.candles,agg=[];
+    for(let i=0;i+11<cs.length;i+=12){const g=cs.slice(i,i+12);
+      agg.push({t:g[0].t,o:g[0].o,h:Math.max(...g.map(x=>x.h)),l:Math.min(...g.map(x=>x.l)),c:g[11].c});}
+    if(agg.length<70)return null;
+    const closes=agg.map(c=>c.c),ma=maArr(closes,60);
+    const m=ma[ma.length-1],m10=ma[ma.length-11],p=closes[closes.length-1];
+    return {dev:(p/m-1)*100,slope:(m/m10-1)*100};}
   function verdict(sym){const d1=calc(sym,"1d"),h1=calc(sym,"1h");
     if(!d1)return ["观望","#e3b341","数据不足"];
     const dev=d1.dev,r=h1?h1.rsi:null;let v,c;
@@ -223,7 +231,8 @@ async function loadMA60(){
       '<div><b>'+NAMES[sym]+'</b> <span class="muted">'+(c?fmt(c.p):"—")+'</span> '+
       (c?'<span class="'+(c.chg>=0?"up":"down")+'">'+(c.chg>=0?"+":"")+c.chg.toFixed(2)+'%</span>':"")+'</div>'+
       '<div style="font-size:24px;font-weight:bold;color:'+col+'">'+v+'</div>'+
-      '<div class="muted" style="font-size:12px">'+why+'</div></div>';}
+      '<div class="muted" style="font-size:12px">'+why+'</div>'+
+      (()=>{const c12=calc12(sym);return c12?'<div style="font-size:12px">12H MA60 <span class="'+(c12.dev>=0?"up":"down")+'">'+(c12.dev>=0?"+":"")+c12.dev.toFixed(1)+'%</span> · 斜率 <span class="'+(c12.slope>=0?"up":"down")+'">'+(c12.slope>=0?"↗ +":"↘ ")+c12.slope.toFixed(1)+'%</span></div>':"";})()+'</div>';}
   html+='</div>';
   // 控制条：币种 + MA周期
   html+='<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin-bottom:8px">'+
