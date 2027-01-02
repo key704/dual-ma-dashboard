@@ -16,8 +16,8 @@ h1{font-size:20px}.sub{color:#8b949e;font-size:13px;margin:4px 0 14px}
 .badge{border:1px solid #6e5a00;color:#ffd33d;border-radius:999px;padding:2px 10px;font-size:12px}
 .badge.ok{border-color:#0f5132;color:#3fb950}.badge.warn{border-color:#8b2c2c;color:#f85149}
 .badge.plain{border-color:#30363d;color:#c9d1d9}
-#chart{width:100%;height:640px;touch-action:none;cursor:grab;background:#12161d;border:1px solid #232a35;border-radius:12px}
-@media(max-width:640px){#chart{height:480px}.stats .price{font-size:24px}.tabs button{flex:1;padding:10px 4px}}
+#chart{width:100%;height:720px;touch-action:none;cursor:grab;background:#12161d;border:1px solid #232a35;border-radius:12px}
+@media(max-width:640px){#chart{height:560px}.stats .price{font-size:24px}.tabs button{flex:1;padding:10px 4px}}
 .ohlc{font-size:12px;color:#8b949e;margin:10px 2px 4px;font-variant-numeric:tabular-nums}
 .legend{font-size:12px;color:#8b949e;margin:6px 2px 18px;font-variant-numeric:tabular-nums}
 .legend span{margin-right:14px;white-space:nowrap}
@@ -258,6 +258,11 @@ function draw(d){
   const deaRaw=emaArr(difVals,9,maArr(difVals,9));
   const dea=dif.map((v,j)=>v==null?null:deaRaw[j]);
   const hist=dif.map((v,j)=>(v==null||dea[j]==null)?null:(v-dea[j])*2);
+  const rsi=(()=>{const n=14,out=new Array(closes.length).fill(null);let g=0,l=0;
+    for(let j=1;j<closes.length;j++){const ch=closes[j]-closes[j-1],up=Math.max(ch,0),dn=Math.max(-ch,0);
+      if(j<=n){g+=up/n;l+=dn/n;if(j===n)out[j]=l===0?100:100-100/(1+g/l);}
+      else{g=(g*(n-1)+up)/n;l=(l*(n-1)+dn)/n;out[j]=l===0?100:100-100/(1+g/l);}}
+    return out;})();
   const i=closes.length-1,six=["ma20","ma60","ma120","ema20","ema60","ema120"].map(k=>lines[k][i]);
   const spread=(Math.max(...six)-Math.min(...six))/closes[i]*100;
   const bull=lines.ma20[i]>lines.ma60[i]&&lines.ma60[i]>lines.ma120[i]&&lines.ema20[i]>lines.ema60[i]&&lines.ema60[i]>lines.ema120[i];
@@ -289,7 +294,7 @@ function draw(d){
   viewCount=Math.max(20,Math.min(2200,viewCount));
   const endIdx=viewEnd==null?d.candles.length:Math.max(viewCount,Math.min(d.candles.length,viewEnd));
   const off=endIdx-viewCount,view=d.candles.slice(off,endIdx);if(off<60)loadOlder();
-  const volH=56,macdH=92,chartH=H-volH-macdH-34;
+  const volH=56,macdH=92,rsiH=72,chartH=H-volH-macdH-rsiH-40;
   let hi=-Infinity,lo=Infinity,vmax=0;
   view.forEach((c,j)=>{hi=Math.max(hi,c.h);lo=Math.min(lo,c.l);vmax=Math.max(vmax,c.v);
     ["ma20","ma60","ma120","ema20","ema60","ema120"].forEach(k=>{const v=lines[k][off+j];if(v){hi=Math.max(hi,v);lo=Math.min(lo,v);}});});
@@ -309,7 +314,7 @@ function draw(d){
     view.forEach((c,j)=>{const v=lines[k][off+j];if(!v)return;if(!st){ctx.moveTo(X(j),Y(v));st=true;}else ctx.lineTo(X(j),Y(v));});
     ctx.stroke();ctx.setLineDash([]);});
   // MACD panel
-  const mTop=10+chartH+volH+6,mBot=H-28,mMid=(mTop+mBot)/2;
+  const mTop=10+chartH+volH+6,mBot=mTop+macdH-6,mMid=(mTop+mBot)/2;
   let mMax=0;view.forEach((c,j)=>{const idx=off+j;[dif[idx],dea[idx],hist[idx]].forEach(v=>{if(v!=null)mMax=Math.max(mMax,Math.abs(v));});});
   if(mMax>0){
     const MY=v=>mMid-(v/mMax)*((mBot-mTop)/2-4);
@@ -329,6 +334,18 @@ function draw(d){
     ctx.fillStyle=hist[i]>=0?"#3fb950":"#f85149";
     ctx.fillText("柱 "+fmt(hist[i])+(dif[i]>dea[i]?" · DIF在DEA上方":" · DIF在DEA下方"),110+ctx.measureText("DIF "+fmt(dif[i])).width+ctx.measureText("DEA "+fmt(dea[i])).width+32,mTop+12);
   }
+  const rTop=mBot+6,rBot=H-28;
+  const RY=v=>rBot-(v/100)*(rBot-rTop-14);
+  ctx.strokeStyle="#1c232e";ctx.beginPath();ctx.moveTo(8,rTop);ctx.lineTo(W-68,rTop);ctx.stroke();
+  [30,50,70].forEach(v=>{ctx.strokeStyle=v===50?"#30363d":"rgba(248,81,73,0.35)";ctx.setLineDash(v===50?[]:[4,4]);
+    ctx.beginPath();ctx.moveTo(8,RY(v));ctx.lineTo(W-68,RY(v));ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle="#8b949e";ctx.fillText(v,W-64,RY(v)+3);});
+  ctx.strokeStyle="#e3b341";ctx.lineWidth=1.3;ctx.beginPath();let rst=false;
+  view.forEach((c,j)=>{const v=rsi[off+j];if(v==null)return;if(!rst){ctx.moveTo(X(j),RY(v));rst=true;}else ctx.lineTo(X(j),RY(v));});
+  ctx.stroke();
+  ctx.fillStyle="#8b949e";ctx.fillText("RSI(14)",10,rTop+12);
+  ctx.fillStyle=rsi[i]>=70?"#f85149":rsi[i]<=30?"#3fb950":"#e3b341";
+  ctx.fillText(rsi[i]==null?"—":rsi[i].toFixed(1)+(rsi[i]>=70?" 超买":rsi[i]<=30?" 超卖":""),70,rTop+12);
   ctx.fillStyle="#8b949e";
   [0,Math.floor(view.length/4),Math.floor(view.length/2),Math.floor(view.length*3/4),view.length-1].forEach(j=>{
     const t=new Date(view[j].t);
@@ -345,7 +362,7 @@ function draw(d){
     tip.innerHTML=new Date(c.t).toLocaleString("zh-CN",{hour12:false})+"<br>开 "+fmt(c.o)+" 高 "+fmt(c.h)+"<br>低 "+fmt(c.l)+" 收 "+fmt(c.c)+
       ' <span class="'+(chg>=0?"up":"down")+'">'+(chg>=0?"+":"")+chg.toFixed(2)+"%</span><br>量 "+fmt(c.v)+
       "<br>MA20 "+fmt(lines.ma20[hoverIdx])+" MA60 "+fmt(lines.ma60[hoverIdx])+" MA120 "+fmt(lines.ma120[hoverIdx])+
-      "<br>EMA20 "+fmt(lines.ema20[hoverIdx])+" EMA60 "+fmt(lines.ema60[hoverIdx])+" EMA120 "+fmt(lines.ema120[hoverIdx])+"<br>MACD DIF "+fmt(dif[hoverIdx])+" DEA "+fmt(dea[hoverIdx])+" 柱 "+fmt(hist[hoverIdx]);
+      "<br>EMA20 "+fmt(lines.ema20[hoverIdx])+" EMA60 "+fmt(lines.ema60[hoverIdx])+" EMA120 "+fmt(lines.ema120[hoverIdx])+"<br>MACD DIF "+fmt(dif[hoverIdx])+" DEA "+fmt(dea[hoverIdx])+" 柱 "+fmt(hist[hoverIdx])+"<br>RSI(14) "+(rsi[hoverIdx]==null?"—":rsi[hoverIdx].toFixed(1));
     tip.style.display="block";
     const tw=tip.offsetWidth;
     tip.style.left=Math.max(4,Math.min(W-tw-4,X(j)+14+tw>W?X(j)-tw-10:X(j)+14))+"px";
